@@ -311,8 +311,7 @@ test("allows scoped npm maintenance only in an npm-native repository", () => {
   try {
     for (const command of [
       "npm install --package-lock-only --ignore-scripts",
-      "npm install --package-lock-only",
-      "npm ci",
+      "npm ci --ignore-scripts",
     ]) {
       expect(runToolCallWithEvent(command, ["bash"], npmRepo).result).toBeUndefined();
     }
@@ -342,12 +341,12 @@ test("allows scoped npm maintenance only in an npm-native repository", () => {
     // package-manager evidence can still act on the intended npm checkout.
     const emptyDir = mkdtempSync(join(tmpdir(), "pi-bash-fixer-empty-"));
     try {
-      expect(runToolCallWithEvent(`cd ${npmRepo} && npm ci`, ["bash"], emptyDir).result).toBeUndefined();
+      expect(runToolCallWithEvent(`cd ${npmRepo} && npm ci --ignore-scripts`, ["bash"], emptyDir).result).toBeUndefined();
       expect(runToolCallWithEvent(`cd ${npmRepo} && npm install --package-lock-only --ignore-scripts`, ["bash"], emptyDir).result).toBeUndefined();
       for (const command of [
-        `cd ${pnpmRepo} && npm ci`,
+        `cd ${pnpmRepo} && npm ci --ignore-scripts`,
         `cd ${npmRepo} && npm publish`,
-        `cd ${npmRepo} && npm ci && rm -rf node_modules`,
+        `cd ${npmRepo} && npm ci --ignore-scripts && rm -rf node_modules`,
       ]) {
         expect(runToolCallWithEvent(command, ["bash"], emptyDir).result).toMatchObject({ block: true });
       }
@@ -397,5 +396,28 @@ test("keeps npm maintenance inside one unambiguous repository", () => {
     expect(runToolCallWithEvent(`cd ${npmRepo} && npm publish`, ["bash"], sessionDir).result).toMatchObject({ block: true });
   } finally {
     for (const dir of [npmRepo, quotedRepo, conflictingRepo, bunRepo, sessionDir]) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("npm maintenance never runs lifecycle scripts", () => {
+  const npmRepo = mkdtempSync(join(tmpdir(), "pi-bash-fixer-npm-"));
+  writeFileSync(join(npmRepo, "package.json"), JSON.stringify({ name: "repo", version: "1.0.0" }));
+  writeFileSync(join(npmRepo, "package-lock.json"), "{}");
+  try {
+    for (const command of [
+      `cd ${npmRepo} && npm ci`,
+      `cd ${npmRepo} && npm install --package-lock-only`,
+      `cd ${npmRepo} && npm install --package-lock-only --ignore-scripts=false`,
+    ]) {
+      expect(runToolCallWithEvent(command, ["bash"], process.cwd()).result).toMatchObject({ block: true });
+    }
+    for (const command of [
+      `cd ${npmRepo} && npm ci --ignore-scripts`,
+      `cd ${npmRepo} && npm install --package-lock-only --ignore-scripts`,
+    ]) {
+      expect(runToolCallWithEvent(command, ["bash"], process.cwd()).result).toBeUndefined();
+    }
+  } finally {
+    rmSync(npmRepo, { recursive: true, force: true });
   }
 });

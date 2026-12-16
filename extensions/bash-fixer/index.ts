@@ -1524,14 +1524,16 @@ function hasBroadUnboundedHomeRg(command: string): boolean {
 // regenerate its own lockfile or reinstall from it. Deliberately narrow: a single
 // simple npm command, no global or scope-redirecting option, no publish/update/
 // dedupe/npx, no compound shell. This is a command exception gated on repository
-// evidence, not an authorization grant; `npm ci` with lifecycle scripts stays a
-// separate trust decision.
+// evidence, not an authorization grant, and it never runs lifecycle scripts.
 const NPM_SCOPE_OPTIONS = /^(?:-g|--global|--prefix|--location|--workspace|-w|--include-workspace-root|--registry|--script-shell|--userconfig|--globalconfig)(?:=|$)/;
 
 function isScopedNpmMaintenance(words: string[]): boolean {
   if (words[0] !== "npm") return false;
   if (words.some((word) => NPM_SCOPE_OPTIONS.test(word))) return false;
-  if (words[1] === "ci") return words.length === 2 || (words.length === 3 && words[2] === "--ignore-scripts");
+  // --ignore-scripts is mandatory: without it npm may run lifecycle scripts of
+  // the tree, and bash-fixer is an advisory guard, not the script trust boundary.
+  if (!words.includes("--ignore-scripts")) return false;
+  if (words[1] === "ci") return words.length === 3;
   if (words[1] !== "install" && words[1] !== "i") return false;
   if (!words.includes("--package-lock-only")) return false;
   return words.slice(2).every((word) => word === "--package-lock-only" || word === "--ignore-scripts");
